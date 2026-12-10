@@ -1,46 +1,42 @@
+
 #!/usr/bin/env bash
 
 SRVPORT=4499
-RSPFILE=response
 
-rm -f $RSPFILE
-mkfifo $RSPFILE
-
-get_api() {
-	read line
-	echo $line
+prerequisites() {
+    for cmd in cowsay fortune nc; do
+        if ! command -v "$cmd" >/dev/null 2>&1; then
+            echo "Missing prerequisite: $cmd"
+            exit 1
+        fi
+    done
 }
 
 handleRequest() {
-    # 1) Process the request
-	get_api
-	mod=`fortune`
+    # Read the incoming HTTP request
+    local request
+    IFS= read -r request || true
 
-cat <<EOF > $RSPFILE
-HTTP/1.1 200
+    # Generate random fortune
+    local mod
+    mod=$(fortune | cowsay)
 
-
-<pre>`cowsay $mod`</pre>
-EOF
-}
-
-prerequisites() {
-	command -v cowsay >/dev/null 2>&1 &&
-	command -v fortune >/dev/null 2>&1 || 
-		{ 
-			echo "Install prerequisites."
-			exit 1
-		}
+    # Return HTTP response
+    printf 'HTTP/1.1 200 OK\r\n'
+    printf 'Content-Type: text/html; charset=UTF-8\r\n'
+    printf 'Connection: close\r\n'
+    printf '\r\n'
+    printf '<html><body><pre>%s</pre></body></html>\n' "$mod"
 }
 
 main() {
-	prerequisites
-	echo "Wisdom served on port=$SRVPORT..."
+    prerequisites
 
-	while [ 1 ]; do
-		cat $RSPFILE | nc -lN $SRVPORT | handleRequest
-		sleep 0.01
-	done
+    echo "Wisecow served on port=$SRVPORT..."
+
+    while true; do
+        handleRequest | nc -l -p "$SRVPORT" -q 1
+    done
 }
 
 main
